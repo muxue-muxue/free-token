@@ -221,6 +221,29 @@ await testAsync('429 限流即使文本含 model unavailable 也判限流', asyn
   assert.match(out.detail, /上游限流（429）/)
 })
 
+await testAsync('DSH 结束事件里的限流按限流处理（不误报未返回内容）', async () => {
+  const out = await probeOne(mockLlm([
+    { type: 'finish', reason: { kind: 'error', failure: {
+      message: 'opencode-lite: HTTP 429 — Free usage limit reached',
+      code: 'RATE_LIMIT', status: 429, providerRetryAfterMs: 3910000,
+    } } },
+  ]), PROBE_MODEL)
+  assert.equal(out.state, STATE.throttled)
+  assert.match(out.detail, /上游限流（429）/)
+  assert.match(out.detail, /66 分钟/)
+  assert.equal(out.retryAfterMs, 3910000)
+})
+
+await testAsync('DSH 结束事件里的非限流错误给出失败原因', async () => {
+  const out = await probeOne(mockLlm([
+    { type: 'finish', reason: { kind: 'error', failure: {
+      message: 'opencode-lite: 网络错误 ECONNRESET', code: 'TRANSPORT',
+    } } },
+  ]), PROBE_MODEL)
+  assert.equal(out.state, STATE.unknown)
+  assert.match(out.detail, /测试失败：opencode-lite: 网络错误/)
+})
+
 console.log('流式中断重试')
 function makeRerollHandlers() {
   const handlers = {}

@@ -137,6 +137,7 @@ export async function probeOne(ctx, model, signal) {
   let sawReasoning = false
   let normalFinish = false
   let finishReason
+  let terminal = null
   try {
     const options = {
       provider: OPENCODE.id,
@@ -160,7 +161,42 @@ export async function probeOne(ctx, model, signal) {
       if (chunk?.type === 'finish') {
         normalFinish = true
         finishReason = chunk.reason?.kind
+        // DSH 的 llm.stream 会把适配器抛出的错误包装成结束事件（reason.kind =
+        // 'error' 并带 failure），不会抛给调用方。不读这里的话，限流 429 会被
+        // 误记成「测试未返回内容」。
+        if (chunk.reason?.kind === 'error' || chunk.reason?.kind === 'aborted') terminal = chunk.reason
       }
+    }
+    if (terminal !== null) {
+      if (terminal.kind === 'aborted') {
+        const timedOut = controller.signal.aborted && !signal?.aborted
+        return {
+          state: STATE.unknown,
+          detail: timedOut ? '探测超时' : '测试被中止',
+          latencyMs: Date.now() - startedAt,
+          probedAt: Date.now(),
+          startedAt,
+        }
+      }
+      const failure = terminal.failure ?? {}
+      const pseudo = {
+        status: failure.status,
+        failure,
+        message: typeof failure.message === 'string' ? failure.message : '',
+      }
+      const state = stateOfError(pseudo)
+      const detail = state === STATE.throttled
+        ? throttleDetail(pseudo)
+        : `测试失败：${String(pseudo.message || failure.code || '上游错误').slice(0, 200)}`
+      const result = {
+        state,
+        detail,
+        latencyMs: Date.now() - startedAt,
+        probedAt: Date.now(),
+        startedAt,
+      }
+      if (Number.isFinite(failure.providerRetryAfterMs)) result.retryAfterMs = failure.providerRetryAfterMs
+      return result
     }
     const sawOutput = text.trim() !== '' || sawReasoning
     if (!sawOutput) {
