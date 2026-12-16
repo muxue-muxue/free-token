@@ -59,6 +59,18 @@ function freeModels() {
 }
 
 /**
+ * 限流（429 / 免费额度用尽）时的用户提示：明确是上游限流，不是模型坏了或插件出错。
+ * 有 Retry-After 时给出等待时间，并提醒重测会继续消耗额度。
+ */
+function throttleDetail(error) {
+  const retryAfterMs = Number.isFinite(error?.failure?.providerRetryAfterMs) ? error.failure.providerRetryAfterMs : 0
+  const wait = retryAfterMs > 0
+    ? ` — 约 ${Math.ceil(retryAfterMs / 60000)} 分钟（${Math.ceil(retryAfterMs / 1000)} 秒）后可再试，期间不要点「重新探测」`
+    : ''
+  return `上游限流（429）：免费额度用尽，不是模型不可用${wait}`
+}
+
+/**
  * 把一个探测错误归类为状态。
  *
  * 顺序：先用契约的 classifyOpencodeError 拿到语义，再做保守修正——
@@ -74,8 +86,12 @@ function stateOfError(error) {
   const lower = body.toLowerCase()
 
   // 明确点名模型级拒绝（且不是 5xx 的 "Service Unavailable"）。
+  // 429 / FreeUsageLimitError 是限流（额度用尽），不是模型不可用，
+  // 即使错误文本里顺带出现 "model is unavailable" 也不能判成不可用。
   const gatewayTrouble = status >= 500
-  if (!gatewayTrouble && /no such model|unknown model|invalid model|not supported|model .*unavailable/.test(lower)) {
+  const throttled = info.kind === 'free_usage_limit' || info.kind === 'go_usage_limit'
+    || info.kind === 'rate_limit' || info.kind === 'quota'
+  if (!gatewayTrouble && !throttled && /no such model|unknown model|invalid model|not supported|model .*unavailable/.test(lower)) {
     return STATE.unavailable
   }
   // 地区阻断：网关/错误体点名地区。
@@ -190,6 +206,10 @@ export async function probeOne(ctx, model, signal) {
       latencyMs: Date.now() - startedAt,
       probedAt: Date.now(),
       startedAt,
+    }
+    if (result.state === STATE.throttled) {
+      result.detail = throttleDetail(error)
+      if (Number.isFinite(error?.failure?.providerRetryAfterMs)) result.retryAfterMs = error.failure.providerRetryAfterMs
     }
     return result
   } finally {

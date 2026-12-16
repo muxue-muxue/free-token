@@ -196,6 +196,31 @@ await testAsync('异常结束原因仍判未知', async () => {
   assert.match(out.detail, /content-filter/)
 })
 
+await testAsync('限流（429）给出额度用尽与等待提示', async () => {
+  const err = Object.assign(new Error('opencode-lite: HTTP 429 — Free usage limit reached'), {
+    code: 'RATE_LIMIT',
+    status: 429,
+    failure: { code: 'RATE_LIMIT', status: 429, providerRetryAfterMs: 3910000, message: 'Free usage limit reached' },
+  })
+  const out = await probeOne({ llm: { stream() { throw err } } }, PROBE_MODEL)
+  assert.equal(out.state, STATE.throttled)
+  assert.match(out.detail, /上游限流（429）/)
+  assert.match(out.detail, /免费额度用尽/)
+  assert.match(out.detail, /66 分钟/)
+  assert.match(out.detail, /不要点「重新探测」/)
+  assert.equal(out.retryAfterMs, 3910000)
+})
+
+await testAsync('429 限流即使文本含 model unavailable 也判限流', async () => {
+  const err = Object.assign(new Error('{"type":"error","error":{"type":"FreeUsageLimitError","message":"Free usage limit reached; model is unavailable right now"}}'), {
+    status: 429,
+    failure: { status: 429, message: 'Free usage limit reached; model is unavailable right now' },
+  })
+  const out = await probeOne({ llm: { stream() { throw err } } }, PROBE_MODEL)
+  assert.equal(out.state, STATE.throttled)
+  assert.match(out.detail, /上游限流（429）/)
+})
+
 console.log('流式中断重试')
 function makeRerollHandlers() {
   const handlers = {}
