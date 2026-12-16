@@ -1,0 +1,56 @@
+{
+  "name": "dsh-opencode-lite",
+  "version": "0.1.0",
+  "description": "免费模型直连 + 慢请求自动换路提速 + 免费模型可用性面板，三合一 DSH 插件",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muxue-muxue/free-token.git"
+  },
+  "homepage": "https://github.com/muxue-muxue/free-token#readme",
+  "bugs": {
+    "url": "https://github.com/muxue-muxue/free-token/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "cordis",
+    "opencode",
+    "free-models"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "src",
+    "locale",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.2",
+    "@deepseek-ai/dsh-llm": ">=0.1.0"
+  }
+}

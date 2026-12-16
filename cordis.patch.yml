@@ -1,0 +1,18 @@
+# 只插入本插件自己的配置行，不触碰其它 provider。
+- insert:
+    - id: opencode-lite
+      name: dsh-opencode-lite
+      config:
+        enabled: true
+        reroll:
+          enabled: true
+          dryRun: false
+          windowMs: 2000
+          thresholdTps: 150
+          maxRetries: 3
+          maxPromptTokens: 60000
+        observe:
+          logEnabled: true
+        probe:
+          enabled: true
+          ttlMs: 300000
